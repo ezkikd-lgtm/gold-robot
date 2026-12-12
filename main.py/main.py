@@ -16,7 +16,7 @@ elif c1 < o1 and c1 >= resist - zone:
     msg = f"SELL GOLD\nEntry: {c1:.2f}\nStop Loss: {resist+zone:.2f}\nTarget: {c1-(resist-c1+zone)*1.5:.2f}\nLot: 0.01"
 print("price", c1, "support", support, "resistance", resist)
 if msg:
-    token = os.environ["TELEGRAM_TOKEN"]
-    chat = os.environ["TELEGRAM_CHAT_ID"]
+    token = "".join(os.environ["TELEGRAM_TOKEN"].split())
+    chat = "".join(os.environ["TELEGRAM_CHAT_ID"].split())
     r2 = requests.post(f"https://api.telegram.org/bot{token}/sendMessage", data={"chat_id": chat, "text": msg}, timeout=20)
     print(r2.text)
