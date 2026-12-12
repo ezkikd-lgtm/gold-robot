@@ -18,6 +18,6 @@ print("price", c1, "support", support, "resistance", resist)
 if msg:
     token = os.environ["TELEGRAM_TOKEN"]
     chat = os.environ["TELEGRAM_CHAT_ID"]
-    requests.post(f"https://api.telegram.org/bot{token}/sendMessage",
+   r2 =  requests.post(f"https://api.telegram.org/bot{token}/sendMessage",
                   data={"chat_id": chat, "text": msg}, timeout=20)
-    print(msg)
+    print(r2.text)
