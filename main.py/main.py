@@ -1,10 +1,17 @@
-import os, requests
+import os
+import requests
 
-url = "https://query1.finance.yahoo.com/v8/finance/chart/GC=F?interval=15m&range=5d"
+# الثمن ديال السبوت XAUUSD بحال الشارت ديالك، ماشي العقد الآجل GC=F
+url = "https://query1.finance.yahoo.com/v8/finance/chart/XAUUSD=X?interval=15m&range=5d"
 r = requests.get(url, headers={"User-Agent": "Mozilla/5.0"}, timeout=20).json()
-q = r["chart"]["result"][0]["indicators"]["quote"][0]
+result = r["chart"]["result"][0]
+q = result["indicators"]["quote"][0]
 o, h, l, c = q["open"], q["high"], q["low"], q["close"]
 rows = [(o[i], h[i], l[i], c[i]) for i in range(len(c)) if c[i]]
+
+# الثمن الحالي دابا، ماشي الشمعة القديمة
+price = result["meta"]["regularMarketPrice"]
+
 o1, h1, l1, c1 = rows[-2]
 support = min(x[2] for x in rows[-30:-2])
 resist = max(x[1] for x in rows[-30:-2])
@@ -13,23 +20,40 @@ ema = closes[0]
 k = 2 / (50 + 1)
 for x in closes[1:]:
     ema = x * k + ema * (1 - k)
-trend_up = c1 > ema
+trend_up = price > ema
 zone = 3.0
-if c1 > resist:
-    msg = f"Or: {c1:.2f}\nCassure de la résistance {resist:.2f}\nPas de vente contre la cassure"
-elif c1 < support:
-    msg = f"Or: {c1:.2f}\nCassure du support {support:.2f}\nPas d'achat contre la cassure"
+
+if price > resist:
+    msg = f"Or: {price:.2f}\nCassure de la résistance {resist:.2f}\nPas de vente contre la cassure"
+elif price < support:
+    msg = f"Or: {price:.2f}\nCassure du support {support:.2f}\nPas d'achat contre la cassure"
 elif trend_up:
-    plan = f"Zone d'achat: {support:.2f} - {support+zone:.2f}\nStop Loss: {support-zone:.2f}\nTake Profit: {support+zone+zone*2*1.5:.2f}"
-    msg = f"Or: {c1:.2f}\nTendance: haussière\n\n{plan}"
+    tp = support + zone + zone * 2 * 1.5
+    if price > tp:
+        etat = "Prix déjà au-dessus du TP, attendre un repli vers la zone"
+    elif support <= price <= support + zone:
+        etat = "Prix dans la zone d'achat"
+    else:
+        etat = f"Attendre un repli de {price - (support + zone):.2f}$ vers la zone"
+    plan = f"Zone d'achat: {support:.2f} - {support+zone:.2f}\nStop Loss: {support-zone:.2f}\nTake Profit: {tp:.2f}\n{etat}"
+    msg = f"Or: {price:.2f}\nTendance: haussière\n\n{plan}"
 else:
-    plan = f"Zone de vente: {resist-zone:.2f} - {resist:.2f}\nStop Loss: {resist+zone:.2f}\nTake Profit: {resist-zone-zone*2*1.5:.2f}"
-    msg = f"Or: {c1:.2f}\nTendance: baissière\n\n{plan}"
-if trend_up and c1 > o1 and support <= c1 <= support + zone:
-    msg = f"ACHAT OR\nEntrée: {c1:.2f}\nStop Loss: {support-zone:.2f}\nTake Profit: {c1+(c1-support+zone)*1.5:.2f}\nLot: 0.01"
-elif not trend_up and c1 < o1 and resist - zone <= c1 <= resist:
-    msg = f"VENTE OR\nEntrée: {c1:.2f}\nStop Loss: {resist+zone:.2f}\nTake Profit: {c1-(resist-c1+zone)*1.5:.2f}\nLot: 0.01"
-print("price", c1, "ema", ema, "support", support, "resistance", resist)
+    tp = resist - zone - zone * 2 * 1.5
+    if price < tp:
+        etat = "Prix déjà sous le TP, attendre un rebond vers la zone"
+    elif resist - zone <= price <= resist:
+        etat = "Prix dans la zone de vente"
+    else:
+        etat = f"Attendre un rebond de {(resist - zone) - price:.2f}$ vers la zone"
+    plan = f"Zone de vente: {resist-zone:.2f} - {resist:.2f}\nStop Loss: {resist+zone:.2f}\nTake Profit: {tp:.2f}\n{etat}"
+    msg = f"Or: {price:.2f}\nTendance: baissière\n\n{plan}"
+
+if trend_up and c1 > o1 and support <= price <= support + zone:
+    msg = f"ACHAT OR\nEntrée: {price:.2f}\nStop Loss: {support-zone:.2f}\nTake Profit: {price+(price-support+zone)*1.5:.2f}\nLot: 0.01"
+elif not trend_up and c1 < o1 and resist - zone <= price <= resist:
+    msg = f"VENTE OR\nEntrée: {price:.2f}\nStop Loss: {resist+zone:.2f}\nTake Profit: {price-(resist-price+zone)*1.5:.2f}\nLot: 0.01"
+
+print("price", price, "ema", ema, "support", support, "resistance", resist)
 if msg:
     token = "".join(os.environ["TELEGRAM_TOKEN"].split())
     chat = "".join(os.environ["TELEGRAM_CHAT_ID"].split())
