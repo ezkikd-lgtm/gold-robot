@@ -19,7 +19,6 @@ rows = [(a - basis, b - basis, d - basis, e - basis) for a, b, d, e in rows]
 
 o1, h1, l1, c1 = rows[-2]
 
-# القيعان والقمم المحلية: نقطة أوطى ولا أعلى من جوج شموع قبلها وبعدها
 lows = []
 highs = []
 for i in range(2, len(rows) - 2):
@@ -28,7 +27,6 @@ for i in range(2, len(rows) - 2):
     if rows[i][1] > rows[i-1][1] and rows[i][1] > rows[i-2][1] and rows[i][1] > rows[i+1][1] and rows[i][1] > rows[i+2][1]:
         highs.append(rows[i][1])
 
-# أقرب دعم تحت الثمن وأقرب مقاومة فوقو
 supports = [x for x in lows[-20:] if x < price - 1]
 resists = [x for x in highs[-20:] if x > price + 1]
 support = max(supports) if supports else min(x[2] for x in rows[-12:])
@@ -40,29 +38,43 @@ k = 2 / (50 + 1)
 for x in closes[1:]:
     ema = x * k + ema * (1 - k)
 trend_up = price > ema
-zone = 3.0
+zone = 4.0
+buffer = 3.0
 
 if trend_up:
-    tp = min(resist, support + zone + zone * 2 * 1.5)
-    if support <= price <= support + zone:
-        etat = "Prix dans la zone d'achat"
+    entry = support + zone / 2
+    sl = support - buffer
+    tp = resist
+    risk = entry - sl
+    reward = tp - entry
+    rr = reward / risk if risk > 0 else 0
+    if rr < 1.5:
+        msg = f"Or: {price:.2f}\nTendance: haussière\nPas de trade: risque {risk:.2f}$ pour gain {reward:.2f}$ (ratio {rr:.2f})\nSupport: {support:.2f} / Résistance: {resist:.2f}\nAttendre une meilleure zone"
     else:
-        etat = f"Attendre un repli de {price - (support + zone):.2f}$ vers la zone"
-    plan = f"Zone d'achat: {support:.2f} - {support+zone:.2f}\nStop Loss: {support-zone:.2f}\nTake Profit: {tp:.2f}\nRésistance proche: {resist:.2f}\n{etat}"
-    msg = f"Or: {price:.2f}\nTendance: haussière\n\n{plan}"
+        if support <= price <= support + zone:
+            etat = "Prix dans la zone d'achat"
+        else:
+            etat = f"Attendre un repli de {price - (support + zone):.2f}$ vers la zone"
+        msg = f"Or: {price:.2f}\nTendance: haussière\n\nZone d'achat: {support:.2f} - {support+zone:.2f}\nStop Loss: {sl:.2f}\nTake Profit: {tp:.2f}\nRisque: {risk:.2f}$ / Gain: {reward:.2f}$ (ratio {rr:.2f})\n{etat}"
+        if c1 > o1 and support <= price <= support + zone:
+            msg = f"ACHAT OR\nEntrée: {price:.2f}\nStop Loss: {sl:.2f}\nTake Profit: {tp:.2f}\nRatio: {rr:.2f}\nLot: 0.01"
 else:
-    tp = max(support, resist - zone - zone * 2 * 1.5)
-    if resist - zone <= price <= resist:
-        etat = "Prix dans la zone de vente"
+    entry = resist - zone / 2
+    sl = resist + buffer
+    tp = support
+    risk = sl - entry
+    reward = entry - tp
+    rr = reward / risk if risk > 0 else 0
+    if rr < 1.5:
+        msg = f"Or: {price:.2f}\nTendance: baissière\nPas de trade: risque {risk:.2f}$ pour gain {reward:.2f}$ (ratio {rr:.2f})\nSupport: {support:.2f} / Résistance: {resist:.2f}\nAttendre une meilleure zone"
     else:
-        etat = f"Attendre un rebond de {(resist - zone) - price:.2f}$ vers la zone"
-    plan = f"Zone de vente: {resist-zone:.2f} - {resist:.2f}\nStop Loss: {resist+zone:.2f}\nTake Profit: {tp:.2f}\nSupport proche: {support:.2f}\n{etat}"
-    msg = f"Or: {price:.2f}\nTendance: baissière\n\n{plan}"
-
-if trend_up and c1 > o1 and support <= price <= support + zone:
-    msg = f"ACHAT OR\nEntrée: {price:.2f}\nStop Loss: {support-zone:.2f}\nTake Profit: {price+(price-support+zone)*1.5:.2f}\nLot: 0.01"
-elif not trend_up and c1 < o1 and resist - zone <= price <= resist:
-    msg = f"VENTE OR\nEntrée: {price:.2f}\nStop Loss: {resist+zone:.2f}\nTake Profit: {price-(resist-price+zone)*1.5:.2f}\nLot: 0.01"
+        if resist - zone <= price <= resist:
+            etat = "Prix dans la zone de vente"
+        else:
+            etat = f"Attendre un rebond de {(resist - zone) - price:.2f}$ vers la zone"
+        msg = f"Or: {price:.2f}\nTendance: baissière\n\nZone de vente: {resist-zone:.2f} - {resist:.2f}\nStop Loss: {sl:.2f}\nTake Profit: {tp:.2f}\nRisque: {risk:.2f}$ / Gain: {reward:.2f}$ (ratio {rr:.2f})\n{etat}"
+        if c1 < o1 and resist - zone <= price <= resist:
+            msg = f"VENTE OR\nEntrée: {price:.2f}\nStop Loss: {sl:.2f}\nTake Profit: {tp:.2f}\nRatio: {rr:.2f}\nLot: 0.01"
 
 print("spot", price, "basis", basis, "ema", ema, "support", support, "resistance", resist)
 if msg:
