@@ -1,16 +1,24 @@
 import os
 import requests
 
-# الثمن ديال السبوت XAUUSD بحال الشارت ديالك، ماشي العقد الآجل GC=F
-url = "https://query1.finance.yahoo.com/v8/finance/chart/XAUUSD=X?interval=15m&range=5d"
-r = requests.get(url, headers={"User-Agent": "Mozilla/5.0"}, timeout=20).json()
+headers = {"User-Agent": "Mozilla/5.0"}
+
+# الشموع من Yahoo
+url = "https://query1.finance.yahoo.com/v8/finance/chart/GC=F?interval=15m&range=5d"
+r = requests.get(url, headers=headers, timeout=20).json()
 result = r["chart"]["result"][0]
 q = result["indicators"]["quote"][0]
 o, h, l, c = q["open"], q["high"], q["low"], q["close"]
 rows = [(o[i], h[i], l[i], c[i]) for i in range(len(c)) if c[i]]
+gc_price = result["meta"]["regularMarketPrice"]
 
-# الثمن الحالي دابا، ماشي الشمعة القديمة
-price = result["meta"]["regularMarketPrice"]
+# الثمن الحالي ديال السبوت بحال الشارت
+spot = requests.get("https://api.gold-api.com/price/XAU", headers=headers, timeout=20).json()
+price = float(spot["price"])
+
+# الفرق بين العقد الآجل والسبوت، كنقصوه من كلشي
+basis = gc_price - price
+rows = [(a - basis, b - basis, d - basis, e - basis) for a, b, d, e in rows]
 
 o1, h1, l1, c1 = rows[-2]
 support = min(x[2] for x in rows[-30:-2])
@@ -53,7 +61,7 @@ if trend_up and c1 > o1 and support <= price <= support + zone:
 elif not trend_up and c1 < o1 and resist - zone <= price <= resist:
     msg = f"VENTE OR\nEntrée: {price:.2f}\nStop Loss: {resist+zone:.2f}\nTake Profit: {price-(resist-price+zone)*1.5:.2f}\nLot: 0.01"
 
-print("price", price, "ema", ema, "support", support, "resistance", resist)
+print("spot", price, "gc", gc_price, "basis", basis, "ema", ema, "support", support, "resistance", resist)
 if msg:
     token = "".join(os.environ["TELEGRAM_TOKEN"].split())
     chat = "".join(os.environ["TELEGRAM_CHAT_ID"].split())
