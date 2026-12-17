@@ -1,42 +1,38 @@
-import os, yfinance as yf, requests, pandas as pd
+import os
+import requests
 
-TOKEN = os.getenv("TELEGRAM_BOT_TOKEN") or os.getenv("TELEGRAM_TOKEN")
-CHAT = os.getenv("TELEGRAM_CHAT_ID")
-
-def send(msg):
-    requests.post(f"https://api.telegram.org/bot{TOKEN}/sendMessage",
-    json={"chat_id": CHAT, "text": msg}, timeout=15)
-
-df = yf.download("GC=F", period="2d", interval="1h", auto_adjust=True)
-if df.empty:
-    send("⚠️ GOLD: ما قدرتش نجيب البيانات")
-    raise SystemExit
-
-close = df["Close"].iloc[:,0] if hasattr(df["Close"], "iloc") else df["Close"]
-price = float(close.iloc[-1])
-ema20 = float(close.ewm(span=20).mean().iloc[-1])
-ema50 = float(close.ewm(span=50).mean().iloc[-1])
-
-delta = close.diff()
-gain = delta.clip(lower=0).rolling(14).mean()
-loss = -delta.clip(upper=0).rolling(14).mean()
-rsi = float(100 - (100/(1+gain.iloc[-1]/max(loss.iloc[-1],0.0001))))
-
-support = float(close.tail(24).min())
-resistance = float(close.tail(24).max())
-
-if price > ema50 and rsi < 70:
-    sig = "🟢 BUY GOLD"
-elif price < ema50 and rsi > 30:
-    sig = "🔴 SELL GOLD"
+url = "https://query1.finance.yahoo.com/v8/finance/chart/GC=F?interval=15m&range=5d"
+r = requests.get(url, headers={"User-Agent": "Mozilla/5.0"}, timeout=20).json()
+q = r["chart"]["result"][0]["indicators"]["quote"][0]
+o, h, l, c = q["open"], q["high"], q["low"], q["close"]
+rows = [(o[i], h[i], l[i], c[i]) for i in range(len(c)) if c[i]]
+o1, h1, l1, c1 = rows[-2]
+support = min(x[2] for x in rows[-30:-2])
+resist = max(x[1] for x in rows[-30:-2])
+closes = [x[3] for x in rows[-50:]]
+ema = closes[0]
+k = 2 / (50 + 1)
+for x in closes[1:]:
+    ema = x * k + ema * (1 - k)
+trend_up = c1 > ema
+zone = 3.0
+if c1 > resist:
+    msg = f"Or: {c1:.2f}\nCassure de la résistance {resist:.2f}\nPas de vente contre la cassure"
+elif c1 < support:
+    msg = f"Or: {c1:.2f}\nCassure du support {support:.2f}\nPas d'achat contre la cassure"
+elif trend_up:
+    plan = f"Zone d'achat: {support:.2f} - {support+zone:.2f}\nStop Loss: {support-zone:.2f}\nTake Profit: {support+zone+zone*2*1.5:.2f}"
+    msg = f"Or: {c1:.2f}\nTendance: haussière\n\n{plan}"
 else:
-    sig = "⚪ HOLD - ما تدخليش"
-
-msg = f"""{sig}
-سعر الذهب: {price:.1f}
-RSI: {rsi:.1f} | EMA50: {ema50:.1f}
-🟩 دعم: {support:.1f}
-🟥 مقاومة: {resistance:.1f}
-"""
-send(msg)
-print(msg)
+    plan = f"Zone de vente: {resist-zone:.2f} - {resist:.2f}\nStop Loss: {resist+zone:.2f}\nTake Profit: {resist-zone-zone*2*1.5:.2f}"
+    msg = f"Or: {c1:.2f}\nTendance: baissière\n\n{plan}"
+if trend_up and c1 > o1 and support <= c1 <= support + zone:
+    msg = f"ACHAT OR\nEntrée: {c1:.2f}\nStop Loss: {support-zone:.2f}\nTake Profit: {c1+(c1-support+zone)*1.5:.2f}\nLot: 0.01"
+elif not trend_up and c1 < o1 and resist - zone <= c1 <= resist:
+    msg = f"VENTE OR\nEntrée: {c1:.2f}\nStop Loss: {resist+zone:.2f}\nTake Profit: {c1-(resist-c1+zone)*1.5:.2f}\nLot: 0.01"
+print("price", c1, "ema", ema, "support", support, "resistance", resist)
+if msg:
+    token = "".join(os.environ["TELEGRAM_TOKEN"].split())
+    chat = "".join(os.environ["TELEGRAM_CHAT_ID"].split())
+    r2 = requests.post(f"https://api.telegram.org/bot{token}/sendMessage", data={"chat_id": chat, "text": msg}, timeout=20)
+    print(r2.text)
